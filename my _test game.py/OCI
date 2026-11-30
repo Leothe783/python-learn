@@ -1,255 +1,280 @@
-import tkinter as tk
-from tkinter import messagebox, scrolledtext
+from flask import Flask, render_template_string, request, redirect, url_for, session
 import json
 import os
+
+app = Flask(__name__)
+app.secret_key = "oasis_indian_community_secret"
 
 MEMBERS_FILE = "oasis_members.json"
 EVENTS_FILE = "oasis_events.json"
 
 
-class OasisCommunityApp:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("Oasis Indian Community")
-        self.root.geometry("660x560")
-        self.root.configure(bg="#fff8f0")
+def load_data(filename, default_data):
+    if os.path.exists(filename):
+        try:
+            with open(filename, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return default_data
+    return default_data
 
-        self.members = self.load_data(MEMBERS_FILE, [
-            {
-                "name": "Aarav Sharma",
-                "city": "Mumbai, Maharashtra",
-                "interests": "Cricket, Tech, Street Food",
-                "about": "Software engineer excited to connect with fellow community members!"
-            },
-            {
-                "name": "Priya Nair",
-                "city": "Kochi, Kerala",
-                "interests": "Classical Dance, Reading, Travel",
-                "about": "Always happy to help newcomers settle in and organize cultural events."
-            }
-        ])
 
-        self.events = self.load_data(EVENTS_FILE, [
-            {
-                "title": "Oasis Diwali & Cultural Night",
-                "date": "Saturday, Dec 12 • 6:30 PM",
-                "location": "Community Banquet Hall",
-                "description": "Evening of traditional music, dance performances, festive lights, and authentic Indian dinner."
-            },
-            {
-                "title": "Sunday Morning Cricket Meetup",
-                "date": "Sunday, Dec 20 • 7:30 AM",
-                "location": "Central Park Cricket Ground",
-                "description": "Friendly tennis-ball cricket match followed by chai and samosas. All skill levels welcome!"
-            }
-        ])
+def save_data(filename, data):
+    with open(filename, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4)
 
-        self.current_user = None
-        self.show_welcome_screen()
 
-    def load_data(self, filename, default_data):
-        if os.path.exists(filename):
-            try:
-                with open(filename, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                return default_data
-        return default_data
+DEFAULT_MEMBERS = [
+    {
+        "name": "Aarav Sharma",
+        "city": "Mumbai, Maharashtra",
+        "interests": "Cricket, Tech, Street Food",
+        "about": "Software engineer excited to connect with fellow community members!"
+    },
+    {
+        "name": "Priya Nair",
+        "city": "Kochi, Kerala",
+        "interests": "Classical Dance, Reading, Travel",
+        "about": "Always happy to help newcomers settle in and organize cultural events."
+    }
+]
 
-    def save_data(self, filename, data):
-        with open(filename, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4)
+DEFAULT_EVENTS = [
+    {
+        "title": "Oasis Diwali & Cultural Night",
+        "date": "Saturday, Dec 12 • 6:30 PM",
+        "location": "Community Banquet Hall",
+        "description": "Evening of traditional music, dance performances, festive lights, and authentic Indian dinner."
+    },
+    {
+        "title": "Sunday Morning Cricket Meetup",
+        "date": "Sunday, Dec 20 • 7:30 AM",
+        "location": "Community Cricket Ground",
+        "description": "Friendly cricket match followed by chai and samosas. All skill levels welcome!"
+    }
+]
 
-    def clear_screen(self):
-        for widget in self.root.winfo_children():
-            widget.destroy()
-
-    # ---------------- TOP NAVIGATION TABS ----------------
-    def render_nav_tabs(self, active_tab):
-        nav_bar = tk.Frame(self.root, bg="#222222")
-        nav_bar.pack(fill=tk.X)
-
-        tabs = [
-            ("Home", self.show_welcome_screen),
-            ("Upcoming Events", self.show_events_tab),
-            (f"Members ({len(self.members)})", self.show_directory)
-        ]
-
-        for label, command in tabs:
-            is_active = active_tab in label
-            bg_color = "#ff7f00" if is_active else "#222222"
-            tk.Button(
-                nav_bar,
-                text=label,
-                font=("Arial", 11, "bold"),
-                bg=bg_color,
-                fg="white",
-                bd=0,
-                padx=20,
-                pady=10,
-                cursor="hand2",
-                activebackground="#e67300",
-                activeforeground="white",
-                command=command
-            ).pack(side=tk.LEFT)
-
-    # ---------------- HOME TAB ----------------
-    def show_welcome_screen(self):
-        self.clear_screen()
-        self.render_nav_tabs("Home")
-
-        banner = tk.Frame(self.root, bg="#ff7f00", pady=20)
-        banner.pack(fill=tk.X)
-
-        tk.Label(
-            banner, text="🌴 Oasis Indian Community 🇮🇳",
-            font=("Arial", 20, "bold"), bg="#ff7f00", fg="white"
-        ).pack()
-        tk.Label(
-            banner, text="Culture • Connection • Celebration",
-            font=("Arial", 11, "italic"), bg="#ff7f00", fg="#fff8f0"
-        ).pack()
-
-        content = tk.Frame(self.root, bg="#fff8f0", pady=25)
-        content.pack(expand=True)
-
-        if self.current_user:
-            tk.Label(
-                content,
-                text=f"Namaste, {self.current_user['name']}! 🙏\nWelcome back to the Oasis Indian Community.",
-                font=("Arial", 13, "bold"), bg="#fff8f0", fg="#138808", justify="center"
-            ).pack(pady=10)
-        else:
-            tk.Label(
-                content,
-                text="Welcome to the Oasis Indian Community!\nTo join, please enter a few details about yourself.",
-                font=("Arial", 12), bg="#fff8f0", fg="#333333", justify="center"
-            ).pack(pady=15)
-
-            tk.Button(
-                content, text="Join the Community (Enter Details)",
-                font=("Arial", 12, "bold"), bg="#138808", fg="white",
-                padx=20, pady=10, cursor="hand2", command=self.show_join_form
-            ).pack(pady=10)
-
-        tk.Button(
-            content, text="See Upcoming Events →",
-            font=("Arial", 11, "bold"), bg="#000080", fg="white",
-            padx=20, pady=8, cursor="hand2", command=self.show_events_tab
-        ).pack(pady=10)
-
-    # ---------------- JOIN / DETAILS FORM ----------------
-    def show_join_form(self):
-        self.clear_screen()
-        self.render_nav_tabs("Home")
-
-        tk.Label(
-            self.root, text="Join Oasis Indian Community",
-            font=("Arial", 16, "bold"), bg="#fff8f0", fg="#ff7f00"
-        ).pack(pady=12)
-
-        tk.Label(
-            self.root, text="Please enter your details below to become a member:",
-            font=("Arial", 10), bg="#fff8f0", fg="#555555"
-        ).pack(pady=(0, 12))
-
-        form_frame = tk.Frame(self.root, bg="#fff8f0")
-        form_frame.pack(padx=40, fill=tk.X)
-
-        tk.Label(form_frame, text="Full Name *", font=("Arial", 10, "bold"), bg="#fff8f0").pack(anchor="w")
-        self.name_entry = tk.Entry(form_frame, font=("Arial", 11), width=50)
-        self.name_entry.pack(pady=(2, 8), fill=tk.X)
-
-        tk.Label(form_frame, text="Hometown / State in India *", font=("Arial", 10, "bold"), bg="#fff8f0").pack(anchor="w")
-        self.city_entry = tk.Entry(form_frame, font=("Arial", 11), width=50)
-        self.city_entry.pack(pady=(2, 8), fill=tk.X)
-
-        tk.Label(form_frame, text="Profession & Hobbies *", font=("Arial", 10, "bold"), bg="#fff8f0").pack(anchor="w")
-        self.interests_entry = tk.Entry(form_frame, font=("Arial", 11), width=50)
-        self.interests_entry.pack(pady=(2, 8), fill=tk.X)
-
-        tk.Label(form_frame, text="Tell us a little about yourself *", font=("Arial", 10, "bold"), bg="#fff8f0").pack(anchor="w")
-        self.about_text = tk.Text(form_frame, font=("Arial", 10), height=4, width=50)
-        self.about_text.pack(pady=(2, 12), fill=tk.X)
-
-        btn_frame = tk.Frame(self.root, bg="#fff8f0")
-        btn_frame.pack(pady=8)
-
-        tk.Button(
-            btn_frame, text="Submit & Join", font=("Arial", 11, "bold"),
-            bg="#138808", fg="white", padx=18, pady=6, command=self.submit_details
-        ).pack(side=tk.LEFT, padx=10)
-
-        tk.Button(
-            btn_frame, text="Cancel", font=("Arial", 11),
-            bg="#cccccc", fg="black", padx=15, pady=6, command=self.show_welcome_screen
-        ).pack(side=tk.LEFT, padx=10)
-
-    def submit_details(self):
-        name = self.name_entry.get().strip()
-        city = self.city_entry.get().strip()
-        interests = self.interests_entry.get().strip()
-        about = self.about_text.get("1.0", tk.END).strip()
-
-        if not name or not city or not interests or not about:
-            messagebox.showwarning("Missing Details", "Please fill in all the details about yourself before joining!")
-            return
-
-        new_member = {
-            "name": name,
-            "city": city,
-            "interests": interests,
-            "about": about
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oasis Indian Community</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; background-color: #fff8f0; color: #333; }
+        header {
+            background: linear-gradient(135deg, #ff7f00, #e65c00);
+            color: white;
+            padding: 24px 20px;
+            text-align: center;
         }
-        self.members.append(new_member)
-        self.save_data(MEMBERS_FILE, self.members)
-        self.current_user = new_member
+        header h1 { margin: 0; font-size: 28px; }
+        header p { margin: 6px 0 0; font-style: italic; opacity: 0.95; }
+        nav {
+            display: flex;
+            justify-content: center;
+            background-color: #222;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        nav a {
+            color: white;
+            text-decoration: none;
+            padding: 14px 22px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        nav a:hover { background-color: #444; }
+        nav a.active { background-color: #ff7f00; }
+        .container { max-width: 720px; margin: 28px auto; padding: 0 18px; }
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 22px;
+            margin-bottom: 18px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-left: 5px solid #ff7f00;
+        }
+        .card.event { border-left-color: #138808; }
+        .card.member { border-left-color: #000080; }
+        h2 { color: #000080; margin-top: 0; }
+        label { display: block; font-weight: 600; margin: 12px 0 5px; }
+        input, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+        button {
+            margin-top: 16px;
+            background-color: #138808;
+            color: white;
+            border: none;
+            padding: 12px 22px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #0f6e06; }
+        .alert {
+            background-color: #d4edda;
+            color: #155724;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 18px;
+            font-weight: 600;
+        }
+        .meta { color: #555; font-size: 14px; margin: 4px 0; }
+    </style>
+</head>
+<body>
 
-        messagebox.showinfo("Welcome!", f"Namaste {name}! You are now an official member of Oasis Indian Community.")
-        self.show_welcome_screen()
+<header>
+    <h1>🌴 Oasis Indian Community 🇮🇳</h1>
+    <p>Culture • Connection • Celebration</p>
+</header>
 
-    # ---------------- UPCOMING EVENTS TAB ----------------
-    def show_events_tab(self):
-        self.clear_screen()
-        self.render_nav_tabs("Upcoming Events")
+{% if joined %}
+<nav>
+    <a href="/?tab=events" class="{{ 'active' if tab == 'events' else '' }}">Upcoming Events ({{ events|length }})</a>
+    <a href="/?tab=members" class="{{ 'active' if tab == 'members' else '' }}">Members ({{ members|length }})</a>
+    <a href="/?tab=join" class="{{ 'active' if tab == 'join' else '' }}">Add Another Member</a>
+</nav>
+{% endif %}
 
-        header_frame = tk.Frame(self.root, bg="#fff8f0")
-        header_frame.pack(fill=tk.X, padx=25, pady=(15, 5))
+<div class="container">
+    {% if message %}
+        <div class="alert">{{ message }}</div>
+    {% endif %}
 
-        tk.Label(
-            header_frame, text="📅 Upcoming Community Events",
-            font=("Arial", 16, "bold"), bg="#fff8f0", fg="#000080"
-        ).pack(side=tk.LEFT)
+    {% if not joined or tab == 'join' %}
+        <div class="card">
+            <h2>{{ 'Add Another Member' if joined else 'Join Oasis Indian Community' }}</h2>
+            <p>{{ 'Enter details for a new community member:' if joined else 'Welcome! Please enter your details below to join and unlock the community.' }}</p>
+            <form method="POST" action="/join">
+                <label>Full Name *</label>
+                <input type="text" name="name" placeholder="e.g., Rohan Verma" required>
 
-        tk.Button(
-            header_frame, text="+ Post New Event",
-            font=("Arial", 10, "bold"), bg="#138808", fg="white",
-            padx=12, pady=5, cursor="hand2", command=self.show_add_event_form
-        ).pack(side=tk.RIGHT)
+                <label>Hometown / State in India *</label>
+                <input type="text" name="city" placeholder="e.g., Bengaluru, Karnataka" required>
 
-        text_area = scrolledtext.ScrolledText(self.root, width=72, height=22, font=("Arial", 10), bg="white")
-        text_area.pack(padx=25, pady=10, fill=tk.BOTH, expand=True)
+                <label>Profession & Hobbies *</label>
+                <input type="text" name="interests" placeholder="e.g., Architect, Cricket, Cooking" required>
 
-        if not self.events:
-            text_area.insert(tk.END, "No upcoming events scheduled yet. Click '+ Post New Event' to add one!")
-        else:
-            for idx, ev in enumerate(self.events, 1):
-                text_area.insert(tk.END, f"{idx}. {ev['title']}\n")
-                text_area.insert(tk.END, f"   🗓️  Date & Time: {ev['date']}\n")
-                text_area.insert(tk.END, f"   📍 Location: {ev['location']}\n")
-                text_area.insert(tk.END, f"   ℹ️  Details: {ev['description']}\n")
-                text_area.insert(tk.END, "-" * 68 + "\n")
+                <label>Tell us a little about yourself *</label>
+                <textarea name="about" rows="4" placeholder="Share a quick intro with the community..." required></textarea>
 
-        text_area.config(state=tk.DISABLED)
+                <button type="submit">Submit Details & Join</button>
+            </form>
+        </div>
 
-    def show_add_event_form(self):
-        self.clear_screen()
-        self.render_nav_tabs("Upcoming Events")
+    {% elif tab == 'events' %}
+        <h2>📅 Upcoming Events</h2>
+        {% for ev in events %}
+            <div class="card event">
+                <h3 style="margin:0 0 6px;">{{ ev.title }}</h3>
+                <div class="meta">🗓️ <strong>Date & Time:</strong> {{ ev.date }}</div>
+                <div class="meta">📍 <strong>Location:</strong> {{ ev.location }}</div>
+                <p style="margin:10px 0 0;">{{ ev.description }}</p>
+            </div>
+        {% endfor %}
 
-        tk.Label(
-            self.root, text="Post a New Community Event",
-            font=("Arial", 16, "bold"), bg="#fff8f0", fg="#ff7f00"
-        ).pack(pady=15)
+        <div class="card">
+            <h3>+ Post a New Upcoming Event</h3>
+            <form method="POST" action="/add_event">
+                <label>Event Name *</label>
+                <input type="text" name="title" placeholder="e.g., Holi Color Festival" required>
 
-        form_frame = tk.Frame(self.root, bg="#fff8f0")
-        form_frame.pack(padx=40, fill=tk.X)
+                <label>Date & Time *</label>
+                <input type="text" name="date" placeholder="e.g., Saturday, March 14 • 11:00 AM" required>
+
+                <label>Location *</label>
+                <input type="text" name="location" placeholder="e.g., Oasis Community Lawn" required>
+
+                <label>Event Details *</label>
+                <textarea name="description" rows="3" placeholder="What should members expect?" required></textarea>
+
+                <button type="submit">Publish Event</button>
+            </form>
+        </div>
+
+    {% elif tab == 'members' %}
+        <h2>👥 Community Members ({{ members|length }})</h2>
+        {% for m in members %}
+            <div class="card member">
+                <h3 style="margin:0 0 4px;">{{ m.name }}</h3>
+                <div class="meta">🏡 <strong>From:</strong> {{ m.city }}</div>
+                <div class="meta">✨ <strong>Interests:</strong> {{ m.interests }}</div>
+                <p style="margin:10px 0 0;">{{ m.about }}</p>
+            </div>
+        {% endfor %}
+    {% endif %}
+</div>
+
+</body>
+</html>
+"""
+
+
+@app.route("/")
+def home():
+    joined = session.get("joined", False)
+    default_tab = "events" if joined else "join"
+    tab = request.args.get("tab", default_tab)
+    message = request.args.get("message", "")
+    members = load_data(MEMBERS_FILE, DEFAULT_MEMBERS)
+    events = load_data(EVENTS_FILE, DEFAULT_EVENTS)
+    return render_template_string(
+        HTML_TEMPLATE,
+        joined=joined,
+        tab=tab,
+        members=members,
+        events=events,
+        message=message
+    )
+
+
+@app.route("/join", methods=["POST"])
+def join():
+    members = load_data(MEMBERS_FILE, DEFAULT_MEMBERS)
+    new_member = {
+        "name": request.form["name"].strip(),
+        "city": request.form["city"].strip(),
+        "interests": request.form["interests"].strip(),
+        "about": request.form["about"].strip()
+    }
+    members.append(new_member)
+    save_data(MEMBERS_FILE, members)
+    session["joined"] = True
+    return redirect(
+        url_for(
+            "home",
+            tab="events",
+            message=f"Namaste {new_member['name']}! Welcome to the Oasis Indian Community."
+        )
+    )
+
+
+@app.route("/add_event", methods=["POST"])
+def add_event():
+    if not session.get("joined"):
+        return redirect(url_for("home"))
+    events = load_data(EVENTS_FILE, DEFAULT_EVENTS)
+    new_event = {
+        "title": request.form["title"].strip(),
+        "date": request.form["date"].strip(),
+        "location": request.form["location"].strip(),
+        "description": request.form["description"].strip()
+    }
+    events.append(new_event)
+    save_data(EVENTS_FILE, events)
+    return redirect(url_for("home", tab="events", message=f"Event '{new_event['title']}' has been published!"))
+
+
+if __name__ == "__main__":
+    app.run(debug=True, host="0.0.0.0", port=5000).app
