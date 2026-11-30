@@ -1,0 +1,146 @@
+import contextlib
+import io
+import tkinter as tk
+from tkinter import scrolledtext
+import traceback
+
+# Main window setup
+root = tk.Tk()
+root.title("Python Playground")
+root.geometry("900x550")
+root.configure(bg="#1e1e2e")
+
+
+def run_code(event=None):
+  code = code_editor.get("1.0", tk.END)
+  output_box.config(state=tk.NORMAL)
+  output_box.delete("1.0", tk.END)
+
+  # Capture print() output
+  output_buffer = io.StringIO()
+  try:
+    with contextlib.redirect_stdout(output_buffer):
+      exec(code, {})
+    result = output_buffer.getvalue()
+    if not result:
+      result = "Code ran successfully (no output)."
+    output_box.insert(tk.END, result, "success")
+  except Exception:
+    error_msg = traceback.format_exc()
+    output_box.insert(tk.END, error_msg, "error")
+
+  output_box.config(state=tk.DISABLED)
+  return "break"  # Prevents newline when pressing Ctrl+Enter
+
+
+def clear_all():
+  code_editor.delete("1.0", tk.END)
+  output_box.config(state=tk.NORMAL)
+  output_box.delete("1.0", tk.END)
+  output_box.config(state=tk.DISABLED)
+
+
+# Top toolbar
+toolbar = tk.Frame(root, bg="#181825", height=50)
+toolbar.pack(fill=tk.X)
+
+title = tk.Label(
+    toolbar,
+    text="🐍 Python Playground",
+    font=("Segoe UI", 14, "bold"),
+    bg="#181825",
+    fg="#cba6f7",
+)
+title.pack(side=tk.LEFT, padx=15, pady=10)
+
+run_btn = tk.Button(
+    toolbar,
+    text="▶ Run Code (Ctrl+Enter)",
+    font=("Segoe UI", 10, "bold"),
+    bg="#a6e3a1",
+    fg="#11111b",
+    relief=tk.FLAT,
+    padx=12,
+    pady=4,
+    command=run_code,
+)
+run_btn.pack(side=tk.RIGHT, padx=15, pady=10)
+
+clear_btn = tk.Button(
+    toolbar,
+    text="Clear",
+    font=("Segoe UI", 10),
+    bg="#45475a",
+    fg="white",
+    relief=tk.FLAT,
+    padx=10,
+    pady=4,
+    command=clear_all,
+)
+clear_btn.pack(side=tk.RIGHT, padx=5, pady=10)
+
+# Main split-screen container
+main_pane = tk.PanedWindow(
+    root, orient=tk.HORIZONTAL, bg="#1e1e2e", sashwidth=6, sashrelief=tk.FLAT
+)
+main_pane.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+# Left panel: Code Editor
+editor_frame = tk.Frame(main_pane, bg="#1e1e2e")
+tk.Label(
+    editor_frame,
+    text="CODE EDITOR",
+    font=("Segoe UI", 9, "bold"),
+    bg="#1e1e2e",
+    fg="#89b4fa",
+).pack(anchor="w", pady=(0, 5))
+
+code_editor = scrolledtext.ScrolledText(
+    editor_frame,
+    font=("Consolas", 12),
+    bg="#313244",
+    fg="#cdd6f4",
+    insertbackground="white",
+    relief=tk.FLAT,
+    undo=True,
+    padx=10,
+    pady=10,
+)
+code_editor.pack(fill=tk.BOTH, expand=True)
+code_editor.bind("<Control-Return>", run_code)
+
+# Sample starter code
+starter_code = """# Write your Python code here and click Run!
+for i in range(1, 6):
+    print(f"Count: {i} -> Square: {i**2}")
+"""
+code_editor.insert("1.0", starter_code)
+
+# Right panel: Output Console
+output_frame = tk.Frame(main_pane, bg="#1e1e2e")
+tk.Label(
+    output_frame,
+    text="CONSOLE OUTPUT",
+    font=("Segoe UI", 9, "bold"),
+    bg="#1e1e2e",
+    fg="#f9e2af",
+).pack(anchor="w", pady=(0, 5))
+
+output_box = scrolledtext.ScrolledText(
+    output_frame,
+    font=("Consolas", 12),
+    bg="#11111b",
+    fg="#a6e3a1",
+    relief=tk.FLAT,
+    state=tk.DISABLED,
+    padx=10,
+    pady=10,
+)
+output_box.pack(fill=tk.BOTH, expand=True)
+output_box.tag_config("success", foreground="#a6e3a1")
+output_box.tag_config("error", foreground="#f38ba8")
+
+main_pane.add(editor_frame, width=480)
+main_pane.add(output_frame, width=400)
+
+root.mainloop()
